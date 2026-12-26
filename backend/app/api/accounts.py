@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user_id
 from app.database import get_db
-from app.models import Account, Chat
+from app.models import Account, Chat, ChatFolder
 from app.schemas import (
     AccountOut,
     BotAccountCreate,
@@ -157,6 +158,75 @@ async def sync_account_chats(account_id: int, db: AsyncSession = Depends(get_db)
 
     await db.commit()
     return {"synced": len(dialogs), "added": added, "updated": updated}
+
+
+@router.post("/{account_id}/sync-folders")
+async def sync_account_folders(account_id: int, db: AsyncSession = Depends(get_db)):
+    account = await db.get(Account, account_id)
+    if not account:
+        raise HTTPException(status_code=404, detail="Аккаунт не найден")
+    if account.account_type != "userbot":
+        raise HTTPException(
+            status_code=400,
+            detail="Импорт папок из Telegram доступен только для личных аккаунтов (Userbot).",
+        )
+
+    try:
+        tg_folders = await userbot_manager.fetch_telegram_folders(account)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Ошибка импорта папок из Telegram: {exc}")
+
+    existing_chats_res = await db.execute(select(Chat).where(Chat.account_id == account.id))
+    chat_map = {c.tg_chat_id: c for c in existing_chats_res.scalars().all()}
+
+    folders_imported = 0
+    chats_linked = 0
+
+    for fdata in tg_folders:
+        folder_chats: list[Chat] = []
+        for ch_info in fdata["chats"]:
+            chat = chat_map.get(ch_info["tg_chat_id"])
+            if not chat:
+                chat = Chat(
+                    account_id=account.id,
+                    tg_chat_id=ch_info["tg_chat_id"],
+                    access_hash=ch_info["access_hash"],
+                    title=ch_info["title"],
+                    username=ch_info["username"],
+                    chat_type=ch_info["chat_type"],
+                    status="active",
+                )
+                db.add(chat)
+                await db.flush()
+                chat_map[chat.tg_chat_id] = chat
+            else:
+                chat.title = ch_info["title"]
+                chat.username = ch_info["username"]
+                chat.chat_type = ch_info["chat_type"]
+            folder_chats.append(chat)
+
+        existing_folder = (
+            await db.execute(
+                select(ChatFolder)
+                .options(selectinload(ChatFolder.chats))
+                .where(ChatFolder.name == fdata["name"])
+            )
+        ).scalar_one_or_none()
+
+        if existing_folder:
+            existing_ids = {c.id for c in existing_folder.chats}
+            for ch in folder_chats:
+                if ch.id not in existing_ids:
+                    existing_folder.chats.append(ch)
+                    existing_ids.add(ch.id)
+        else:
+            db.add(ChatFolder(name=fdata["name"], chats=folder_chats))
+
+        folders_imported += 1
+        chats_linked += len(folder_chats)
+
+    await db.commit()
+    return {"folders_imported": folders_imported, "chats_linked": chats_linked}
 
 
 @router.patch("/{account_id}/toggle", response_model=AccountOut)

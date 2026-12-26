@@ -1,4 +1,5 @@
 import asyncio
+import html
 import logging
 import secrets
 from pathlib import Path
@@ -6,20 +7,26 @@ from pathlib import Path
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import (
+    BotCommand,
+    CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    MenuButtonWebApp,
     Message,
     MessageOriginChannel,
     WebAppInfo,
 )
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
 from app.bot.album_collector import AlbumCollector
 from app.config import settings
 from app.database import async_session_factory
-from app.models import Post, PostMedia
+from app.models import Campaign, ChatFolder, Post, PostMedia, SendLog
 from app.security import is_user_allowed
+from app.services.scheduler import campaign_scheduler
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +92,96 @@ async def _download_message_media(bot: Bot, message: Message, post_id: int, posi
     )
 
 
+async def _render_posts_message() -> tuple[str, InlineKeyboardMarkup | None]:
+    async with async_session_factory() as session:
+        posts = (
+            await session.execute(
+                select(Post).options(selectinload(Post.media)).order_by(Post.updated_at.desc()).limit(15)
+            )
+        ).scalars().all()
+
+    if not posts:
+        return (
+            "📝 <b>Постов пока нет.</b>\n\nПерешлите готовый пост прямо сюда или создайте его в Mini App.",
+            _make_open_app_keyboard("🚀 Открыть Mini App"),
+        )
+
+    lines = [f"📝 <b>Посты ({len(posts)})</b>\n"]
+    buttons: list[list[InlineKeyboardButton]] = []
+    del_row: list[InlineKeyboardButton] = []
+
+    for p in posts:
+        mode_icon = "🔁" if p.publish_mode == "forward" else "📄"
+        media_txt = f" • 📎{len(p.media)}" if p.media else ""
+        safe_title = html.escape(p.title[:40])
+        lines.append(f"{mode_icon} <b>#{p.id}</b> {safe_title}{media_txt}")
+        del_row.append(InlineKeyboardButton(text=f"🗑 #{p.id}", callback_data=f"del_post:{p.id}"))
+        if len(del_row) == 4:
+            buttons.append(del_row)
+            del_row = []
+
+    if del_row:
+        buttons.append(del_row)
+
+    if settings.webapp_url and settings.webapp_url.startswith("https://"):
+        buttons.append(
+            [InlineKeyboardButton(text="✏️ Редактировать в Mini App", web_app=WebAppInfo(url=settings.webapp_url))]
+        )
+
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+async def _render_campaigns_message() -> tuple[str, InlineKeyboardMarkup | None]:
+    async with async_session_factory() as session:
+        campaigns = (
+            await session.execute(
+                select(Campaign)
+                .options(
+                    selectinload(Campaign.campaign_posts),
+                    selectinload(Campaign.chats),
+                    selectinload(Campaign.folders),
+                )
+                .order_by(Campaign.created_at.desc())
+                .limit(10)
+            )
+        ).scalars().all()
+
+    if not campaigns:
+        return (
+            "📣 <b>Кампаний пока нет.</b>\nСоздайте первую кампанию автопостинга в Mini App.",
+            _make_open_app_keyboard("🚀 Открыть Mini App"),
+        )
+
+    lines = [f"📣 <b>Кампании ({len(campaigns)})</b>\n"]
+    buttons: list[list[InlineKeyboardButton]] = []
+    for c in campaigns:
+        status_icon = "🟢" if c.is_active else "⏸"
+        safe_name = html.escape(c.name[:35])
+        lines.append(
+            f"{status_icon} <b>#{c.id} {safe_name}</b> — каждые {c.interval_minutes} мин "
+            f"(постов: {len(c.campaign_posts)}, папок: {len(c.folders)}, чатов: {len(c.chats)})"
+        )
+        buttons.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{'⏸ Пауза' if c.is_active else '▶️ Старт'} #{c.id}",
+                    callback_data=f"toggle_camp:{c.id}",
+                ),
+                InlineKeyboardButton(
+                    text=f"🚀 Сейчас #{c.id}",
+                    callback_data=f"run_camp:{c.id}",
+                ),
+            ]
+        )
+
+    if settings.webapp_url and settings.webapp_url.startswith("https://"):
+        buttons.append(
+            [InlineKeyboardButton(text="⚙️ Настроить в Mini App", web_app=WebAppInfo(url=settings.webapp_url))]
+        )
+
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
 class PanelBotService:
     def __init__(self) -> None:
         self.bot: Bot | None = None
@@ -111,16 +208,149 @@ class PanelBotService:
                 return
 
             text = (
-                "👋 <b>TG Poster — сервис автопостинга</b>\n\n"
-                "• <b>Перешлите сюда готовый пост</b> или просто отправьте текст/фото/видео/альбом — "
-                "он автоматически сохранится в библиотеку постов.\n"
-                "• Откройте <b>Mini App</b>, чтобы отредактировать пост, подключить аккаунты/ботов, "
-                "выбрать чаты или папки и запустить периодическую рассылку."
+                "👋 <b>TG Poster — автопостинг в Telegram</b>\n\n"
+                "• <b>Перешлите готовый пост</b> (текст, фото, видео, альбом) прямо сюда — он сохранится в базу.\n"
+                "• В <b>Mini App</b> можно импортировать готовые папки из Telegram, редактировать посты и запускать рассылки.\n\n"
+                "<b>Быстрые команды:</b>\n"
+                "/app — открыть Mini App\n"
+                "/posts — компактный список постов и удаление\n"
+                "/folders — папки и чаты внутри них\n"
+                "/campaigns — управление кампаниями\n"
+                "/stats — статистика отправок"
             )
             kb = _make_open_app_keyboard()
             if not kb:
                 text += f"\n\n<i>Для кнопки Mini App задайте HTTPS-адрес в WEBAPP_URL (сейчас: {settings.webapp_url})</i>"
             await message.answer(text, reply_markup=kb)
+
+        @router.message(Command("app"))
+        async def cmd_app(message: Message) -> None:
+            if not message.from_user or not is_user_allowed(message.from_user.id):
+                return
+            kb = _make_open_app_keyboard("🚀 Открыть панель TG Poster")
+            await message.answer("Нажмите кнопку ниже, чтобы открыть панель управления:", reply_markup=kb)
+
+        @router.message(Command("posts"))
+        async def cmd_posts(message: Message) -> None:
+            if not message.from_user or not is_user_allowed(message.from_user.id):
+                return
+            text, kb = await _render_posts_message()
+            await message.answer(text, reply_markup=kb)
+
+        @router.message(Command("folders"))
+        async def cmd_folders(message: Message) -> None:
+            if not message.from_user or not is_user_allowed(message.from_user.id):
+                return
+            async with async_session_factory() as session:
+                folders = (
+                    await session.execute(
+                        select(ChatFolder).options(selectinload(ChatFolder.chats)).order_by(ChatFolder.name.asc())
+                    )
+                ).scalars().all()
+
+            if not folders:
+                await message.answer(
+                    "📁 <b>Папок пока нет.</b>\nОткройте Mini App → «Чаты», чтобы импортировать готовые папки из Telegram или создать свои.",
+                    reply_markup=_make_open_app_keyboard("📁 Открыть папки в Mini App"),
+                )
+                return
+
+            lines = [f"📁 <b>Папки чатов ({len(folders)})</b>\n"]
+            for f in folders:
+                safe_name = html.escape(f.name)
+                lines.append(f"<b>📁 {safe_name}</b> ({len(f.chats)})")
+                for ch in f.chats[:12]:
+                    dot = "🟢" if ch.status == "active" else ("🟡" if ch.status == "cooldown" else "🔴")
+                    lines.append(f"  {dot} {html.escape(ch.title[:45])}")
+                if len(f.chats) > 12:
+                    lines.append(f"  <i>...и ещё {len(f.chats) - 12}</i>")
+                lines.append("")
+
+            await message.answer("\n".join(lines).strip(), reply_markup=_make_open_app_keyboard("📁 Управлять в Mini App"))
+
+        @router.message(Command("campaigns"))
+        async def cmd_campaigns(message: Message) -> None:
+            if not message.from_user or not is_user_allowed(message.from_user.id):
+                return
+            text, kb = await _render_campaigns_message()
+            await message.answer(text, reply_markup=kb)
+
+        @router.message(Command("stats"))
+        async def cmd_stats(message: Message) -> None:
+            if not message.from_user or not is_user_allowed(message.from_user.id):
+                return
+            async with async_session_factory() as session:
+                rows = (
+                    await session.execute(select(SendLog.status, func.count(SendLog.id)).group_by(SendLog.status))
+                ).all()
+            counts = {k: v for k, v in rows}
+            await message.answer(
+                "📊 <b>Статистика отправок</b>\n\n"
+                f"🟢 Отправлено: <b>{counts.get('sent', 0)}</b>\n"
+                f"🟡 Временно пропущено: <b>{counts.get('skipped_temp', 0)}</b>\n"
+                f"🔴 Проблемные чаты: <b>{counts.get('failed_perm', 0)}</b>",
+                reply_markup=_make_open_app_keyboard("📊 Подробные логи"),
+            )
+
+        @router.callback_query(F.data.startswith("del_post:"))
+        async def cb_delete_post(callback: CallbackQuery) -> None:
+            if not callback.from_user or not is_user_allowed(callback.from_user.id):
+                await callback.answer("Нет доступа", show_alert=True)
+                return
+            post_id = int(callback.data.split(":", 1)[1])
+            async with async_session_factory() as session:
+                post = (
+                    await session.execute(select(Post).options(selectinload(Post.media)).where(Post.id == post_id))
+                ).scalar_one_or_none()
+                if post:
+                    for m in post.media:
+                        p = Path(m.file_path)
+                        if p.exists():
+                            try:
+                                p.unlink()
+                            except OSError:
+                                pass
+                    await session.delete(post)
+                    await session.commit()
+            await callback.answer(f"Пост #{post_id} удалён")
+            text, kb = await _render_posts_message()
+            if callback.message:
+                await callback.message.edit_text(text, reply_markup=kb)
+
+        @router.callback_query(F.data.startswith("toggle_camp:"))
+        async def cb_toggle_campaign(callback: CallbackQuery) -> None:
+            if not callback.from_user or not is_user_allowed(callback.from_user.id):
+                await callback.answer("Нет доступа", show_alert=True)
+                return
+            camp_id = int(callback.data.split(":", 1)[1])
+            async with async_session_factory() as session:
+                camp = await session.get(Campaign, camp_id)
+                if camp:
+                    camp.is_active = not camp.is_active
+                    await session.commit()
+            await callback.answer("Статус кампании обновлён")
+            text, kb = await _render_campaigns_message()
+            if callback.message:
+                await callback.message.edit_text(text, reply_markup=kb)
+
+        @router.callback_query(F.data.startswith("run_camp:"))
+        async def cb_run_campaign(callback: CallbackQuery) -> None:
+            if not callback.from_user or not is_user_allowed(callback.from_user.id):
+                await callback.answer("Нет доступа", show_alert=True)
+                return
+            camp_id = int(callback.data.split(":", 1)[1])
+            await callback.answer("Запускаю цикл рассылки...")
+            try:
+                stats = await campaign_scheduler.trigger_now(camp_id)
+                if callback.message:
+                    await callback.message.answer(
+                        f"✅ Кампания #{camp_id}: отправлено <b>{stats['sent']}</b>, "
+                        f"пропущено временно <b>{stats['skipped_temp']}</b>, "
+                        f"проблемных <b>{stats['failed_perm']}</b>."
+                    )
+            except Exception as exc:
+                if callback.message:
+                    await callback.message.answer(f"⚠️ Не удалось запустить кампанию #{camp_id}: {exc}")
 
         @router.message(F.chat.type == "private")
         async def handle_incoming_post(message: Message) -> None:
@@ -131,6 +361,29 @@ class PanelBotService:
             await self._album_collector.add(message, self._save_messages_as_post)
 
         self.dp.include_router(router)
+
+        # Register bot commands menu & native WebApp menu button
+        try:
+            await self.bot.set_my_commands(
+                [
+                    BotCommand(command="start", description="Главное меню и Mini App"),
+                    BotCommand(command="app", description="Открыть панель Mini App"),
+                    BotCommand(command="posts", description="Список постов и удаление"),
+                    BotCommand(command="folders", description="Папки и группы чатов"),
+                    BotCommand(command="campaigns", description="Кампании автопостинга"),
+                    BotCommand(command="stats", description="Статистика отправок"),
+                ]
+            )
+            if settings.webapp_url and settings.webapp_url.startswith("https://"):
+                await self.bot.set_chat_menu_button(
+                    menu_button=MenuButtonWebApp(
+                        text="Панель",
+                        web_app=WebAppInfo(url=settings.webapp_url),
+                    )
+                )
+        except Exception as exc:
+            logger.warning("Could not set bot commands / menu button: %s", exc)
+
         self._task = asyncio.create_task(self._poll(), name="panel-bot-polling")
         logger.info("Panel Telegram bot started.")
 
@@ -147,7 +400,6 @@ class PanelBotService:
         assert self.bot is not None
         first = messages[0]
 
-        # Extract HTML text from whichever message in the album has text/caption
         html_text = ""
         plain_preview = ""
         for msg in messages:
@@ -169,7 +421,6 @@ class PanelBotService:
             source_chat_username = origin.chat.username
             source_message_id = origin.message_id
         elif first.chat:
-            # Fallback to bot-chat message id (works for bot-api forward if same bot)
             source_chat_id = first.chat.id
             source_message_id = first.message_id
 
@@ -203,7 +454,7 @@ class PanelBotService:
 
         await first.reply(
             f"✅ <b>Пост #{post_id} сохранён!</b>\n"
-            f"Заголовок: {title}\n"
+            f"Заголовок: {html.escape(title)}\n"
             f"Медиафайлов: {media_count}{fwd_note}\n\n"
             f"Откройте Mini App, чтобы отредактировать его и добавить в кампанию.",
             reply_markup=_make_open_app_keyboard("✏️ Открыть в Mini App"),

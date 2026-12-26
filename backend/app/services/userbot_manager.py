@@ -7,7 +7,16 @@ from pathlib import Path
 from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError
 from telethon.sessions import StringSession
-from telethon.tl.types import Channel, Chat as TgChat, User
+from telethon.tl.functions.messages import GetDialogFiltersRequest
+from telethon.tl.types import (
+    Channel,
+    Chat as TgChat,
+    DialogFilter,
+    DialogFilterChatlist,
+    InputPeerChannel,
+    InputPeerChat,
+    User,
+)
 
 from app.config import settings
 from app.models import Account, Chat, Post
@@ -192,6 +201,100 @@ class UserbotManager:
                 }
             )
         return result
+
+    async def fetch_telegram_folders(self, account: Account) -> list[dict]:
+        """
+        Fetches native Telegram folders (DialogFilter / DialogFilterChatlist) from the account
+        and resolves every group/channel inside each folder's include_peers.
+        """
+        client = await self.get_client(account)
+        # Warm entity cache with dialogs so peer resolution is fast and reliable
+        dialogs = await client.get_dialogs(limit=500)
+        entity_by_tg_id: dict[int, dict] = {}
+        for d in dialogs:
+            ent = d.entity
+            if isinstance(ent, Channel):
+                tid = int(f"-100{ent.id}")
+                entity_by_tg_id[tid] = {
+                    "tg_chat_id": tid,
+                    "access_hash": getattr(ent, "access_hash", None),
+                    "title": d.name or f"Chat {tid}",
+                    "username": getattr(ent, "username", None),
+                    "chat_type": "supergroup" if getattr(ent, "megagroup", False) else "channel",
+                }
+            elif isinstance(ent, TgChat):
+                tid = -int(ent.id)
+                entity_by_tg_id[tid] = {
+                    "tg_chat_id": tid,
+                    "access_hash": None,
+                    "title": d.name or f"Chat {tid}",
+                    "username": None,
+                    "chat_type": "group",
+                }
+
+        raw_filters = await client(GetDialogFiltersRequest())
+        filters_list = getattr(raw_filters, "filters", raw_filters)
+
+        folders: list[dict] = []
+        for flt in filters_list:
+            if not isinstance(flt, (DialogFilter, DialogFilterChatlist)):
+                continue
+
+            # Title can be str or TextWithEntities (in newer TL layers)
+            raw_title = getattr(flt, "title", "")
+            title = getattr(raw_title, "text", raw_title)
+            title = str(title).strip()
+            if not title:
+                continue
+
+            chats_in_folder: list[dict] = []
+            seen_ids: set[int] = set()
+
+            for peer in getattr(flt, "include_peers", []) or []:
+                tid: int | None = None
+                if isinstance(peer, InputPeerChannel):
+                    tid = int(f"-100{peer.channel_id}")
+                elif isinstance(peer, InputPeerChat):
+                    tid = -int(peer.chat_id)
+                else:
+                    continue
+
+                if tid in seen_ids:
+                    continue
+                seen_ids.add(tid)
+
+                if tid in entity_by_tg_id:
+                    chats_in_folder.append(entity_by_tg_id[tid])
+                else:
+                    try:
+                        ent = await client.get_entity(peer)
+                        if isinstance(ent, Channel):
+                            chats_in_folder.append(
+                                {
+                                    "tg_chat_id": tid,
+                                    "access_hash": getattr(ent, "access_hash", None),
+                                    "title": getattr(ent, "title", f"Chat {tid}"),
+                                    "username": getattr(ent, "username", None),
+                                    "chat_type": "supergroup" if getattr(ent, "megagroup", False) else "channel",
+                                }
+                            )
+                        elif isinstance(ent, TgChat):
+                            chats_in_folder.append(
+                                {
+                                    "tg_chat_id": tid,
+                                    "access_hash": None,
+                                    "title": getattr(ent, "title", f"Chat {tid}"),
+                                    "username": None,
+                                    "chat_type": "group",
+                                }
+                            )
+                    except Exception as exc:
+                        logger.warning("Could not resolve peer %s in folder %s: %s", tid, title, exc)
+
+            if chats_in_folder:
+                folders.append({"name": title, "chats": chats_in_folder})
+
+        return folders
 
     async def resolve_chat(self, account: Account, chat_ref: str) -> dict:
         client = await self.get_client(account)

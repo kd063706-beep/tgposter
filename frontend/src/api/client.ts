@@ -58,6 +58,10 @@ export const api = {
     request<{ synced: number; added: number; updated: number }>(`/api/accounts/${id}/sync-chats`, {
       method: "POST",
     }),
+  syncAccountFolders: (id: number) =>
+    request<{ folders_imported: number; chats_linked: number }>(`/api/accounts/${id}/sync-folders`, {
+      method: "POST",
+    }),
   toggleAccount: (id: number) => request<Account>(`/api/accounts/${id}/toggle`, { method: "PATCH" }),
   deleteAccount: (id: number) => request<{ ok: boolean }>(`/api/accounts/${id}`, { method: "DELETE" }),
 

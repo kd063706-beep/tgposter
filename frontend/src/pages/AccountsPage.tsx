@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { RefreshCw, Trash2, Bot, User, Power } from "lucide-react";
+import { RefreshCw, Trash2, Bot, User, Power, FolderSync } from "lucide-react";
 import { api } from "../api/client";
 import type { Account } from "../types";
 
@@ -119,6 +119,19 @@ export const AccountsPage: React.FC = () => {
     }
   };
 
+  const handleSyncFolders = async (id: number) => {
+    try {
+      setBusy(true);
+      setError(null);
+      const res = await api.syncAccountFolders(id);
+      setNotice(`Импортировано папок из Telegram: ${res.folders_imported} (чатов: ${res.chats_linked})`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div>
       <div className="header">
@@ -221,9 +234,14 @@ export const AccountsPage: React.FC = () => {
           </div>
           <div className="row">
             {a.account_type === "userbot" && (
-              <button className="btn btn-sm" disabled={busy} onClick={() => void handleSync(a.id)}>
-                <RefreshCw size={13} /> Синхронизировать чаты
-              </button>
+              <>
+                <button className="btn btn-sm" disabled={busy} onClick={() => void handleSync(a.id)}>
+                  <RefreshCw size={13} /> Чаты
+                </button>
+                <button className="btn btn-sec btn-sm" disabled={busy} onClick={() => void handleSyncFolders(a.id)}>
+                  <FolderSync size={13} /> Папки из ТГ
+                </button>
+              </>
             )}
             <button
               className="btn btn-sec btn-sm"

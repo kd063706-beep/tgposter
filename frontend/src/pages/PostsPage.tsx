@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2, Edit3, Upload, Forward, Copy } from "lucide-react";
+import { Plus, Trash2, Edit3, Upload, Forward, Copy, FileText, Image as ImageIcon } from "lucide-react";
 import { api } from "../api/client";
 import type { Post } from "../types";
 
@@ -121,7 +121,7 @@ export const PostsPage: React.FC = () => {
     return (
       <div>
         <div className="header">
-          <h1>{creating ? "Создать пост" : `Редактировать пост #${editing?.id}`}</h1>
+          <h1>{creating ? "Новый пост" : `Пост #${editing?.id}`}</h1>
           <button className="btn btn-sec btn-sm" onClick={closeEditor}>
             Назад
           </button>
@@ -130,7 +130,7 @@ export const PostsPage: React.FC = () => {
         {error && <div className="error-banner">{error}</div>}
 
         <div className="card">
-          <label className="label">Название поста (для списка)</label>
+          <label className="label">Название (для списка)</label>
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
 
           {editing?.can_forward && (
@@ -142,14 +142,14 @@ export const PostsPage: React.FC = () => {
                   className={`chip ${publishMode === "copy" ? "selected" : ""}`}
                   onClick={() => setPublishMode("copy")}
                 >
-                  Копировать как новый (можно редактировать)
+                  Копия (редактируемая)
                 </button>
                 <button
                   type="button"
                   className={`chip ${publishMode === "forward" ? "selected" : ""}`}
                   onClick={() => setPublishMode("forward")}
                 >
-                  Репост / Forward (оригинал)
+                  Репост (Forward)
                 </button>
               </div>
             </>
@@ -157,8 +157,8 @@ export const PostsPage: React.FC = () => {
 
           {publishMode === "forward" ? (
             <p className="muted">
-              Пост будет пересылаться оригиналом с сохранением автора. Чтобы изменить текст или медиа, переключитесь на
-              «Копировать как новый».
+              Пост будет пересылаться оригиналом с сохранением автора. Чтобы редактировать текст или медиа, переключитесь
+              на «Копия».
             </p>
           ) : (
             <>
@@ -168,7 +168,7 @@ export const PostsPage: React.FC = () => {
                 value={parseMode}
                 onChange={(e) => setParseMode(e.target.value as "HTML" | "plain")}
               >
-                <option value="HTML">HTML (&lt;b&gt;, &lt;i&gt;, &lt;a href="..."&gt;)</option>
+                <option value="HTML">HTML (&lt;b&gt;, &lt;i&gt;, ссылки)</option>
                 <option value="plain">Обычный текст</option>
               </select>
 
@@ -183,7 +183,7 @@ export const PostsPage: React.FC = () => {
           )}
 
           <button className="btn" onClick={handleSave} disabled={saving}>
-            {saving ? "Сохранение..." : creating ? "Создать и перейти к медиа" : "Сохранить изменения"}
+            {saving ? "Сохранение..." : creating ? "Создать пост" : "Сохранить изменения"}
           </button>
         </div>
 
@@ -191,10 +191,10 @@ export const PostsPage: React.FC = () => {
           <div className="card">
             <div className="row-between" style={{ marginBottom: 8 }}>
               <div className="card-title" style={{ margin: 0 }}>
-                Медиафайлы ({editing.media.length})
+                Медиа ({editing.media.length})
               </div>
               <label className="btn btn-sec btn-sm" style={{ cursor: "pointer" }}>
-                <Upload size={14} /> Добавить фото/видео
+                <Upload size={14} /> Загрузить
                 <input
                   type="file"
                   multiple
@@ -205,7 +205,7 @@ export const PostsPage: React.FC = () => {
             </div>
 
             {editing.media.length === 0 ? (
-              <div className="muted">Медиафайлов нет. Можно прикрепить фото, видео или альбом.</div>
+              <div className="muted">Можно прикрепить фото, видео или альбом.</div>
             ) : (
               <div className="media-grid">
                 {editing.media.map((m) => (
@@ -239,65 +239,92 @@ export const PostsPage: React.FC = () => {
   return (
     <div>
       <div className="header">
-        <h1>Посты</h1>
+        <h1>Посты ({posts.length})</h1>
         <button className="btn btn-sm" onClick={openCreate}>
-          <Plus size={15} /> Новый пост
+          <Plus size={15} /> Новый
         </button>
       </div>
 
       {error && <div className="error-banner">{error}</div>}
 
-      <div className="card" style={{ marginBottom: 12 }}>
-        <div className="muted">
-          💡 Вы можете создать пост здесь или просто <b>переслать готовый пост в Telegram-бота</b> — он мгновенно
-          появится в этом списке вместе с медиа и форматированием.
-        </div>
+      <div className="hero-banner">
+        💡 Перешлите готовый пост (текст, фото или альбом) прямо в бота — он сразу появится здесь.
       </div>
 
       {loading ? (
-        <div className="muted">Загрузка постов...</div>
+        <div className="muted">Загрузка...</div>
       ) : posts.length === 0 ? (
-        <div className="card muted">Постов пока нет. Создайте пост или перешлите его в бота.</div>
+        <div className="card muted">Постов пока нет. Создайте новый или перешлите готовый в бота.</div>
       ) : (
-        posts.map((p) => (
-          <div key={p.id} className="card">
-            <div className="row-between">
-              <div className="card-title">{p.title}</div>
-              <span className={`badge ${p.publish_mode === "forward" ? "badge-info" : "badge-ok"}`}>
-                {p.publish_mode === "forward" ? (
-                  <>
-                    <Forward size={11} /> Forward
-                  </>
-                ) : (
-                  <>
-                    <Copy size={11} /> Копия
-                  </>
-                )}
-              </span>
-            </div>
+        posts.map((p) => {
+          const firstPhoto = p.media.find((m) => m.media_type === "photo");
+          return (
+            <div key={p.id} className="card-compact">
+              <div className="row-nowrap">
+                <div className="post-thumb-mini" onClick={() => openEdit(p)} style={{ cursor: "pointer" }}>
+                  {firstPhoto ? (
+                    <img src={firstPhoto.url} alt="" />
+                  ) : p.media.length > 0 ? (
+                    <ImageIcon size={18} />
+                  ) : (
+                    <FileText size={18} />
+                  )}
+                </div>
 
-            {p.text && (
-              <div className="muted" style={{ margin: "6px 0", whiteSpace: "pre-wrap" }}>
-                {p.text.slice(0, 180)}
-                {p.text.length > 180 ? "..." : ""}
-              </div>
-            )}
+                <div style={{ flex: 1, minWidth: 0, cursor: "pointer" }} onClick={() => openEdit(p)}>
+                  <div className="row-between" style={{ marginBottom: 2 }}>
+                    <div
+                      style={{
+                        fontWeight: 600,
+                        fontSize: 14,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      #{p.id} {p.title}
+                    </div>
+                    <span className={`badge ${p.publish_mode === "forward" ? "badge-info" : "badge-ok"}`}>
+                      {p.publish_mode === "forward" ? (
+                        <>
+                          <Forward size={10} /> Fwd
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={10} /> Копия
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div
+                    className="muted"
+                    style={{
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {p.media.length > 0 ? `📎 ${p.media.length} • ` : ""}
+                    {p.text ? p.text.replace(/<[^>]+>/g, "") : "Без текста"}
+                  </div>
+                </div>
 
-            <div className="row-between" style={{ marginTop: 10 }}>
-              <span className="muted">
-                #{p.id} • Медиа: {p.media.length}
-              </span>
-              <div className="row">
-                <button className="btn btn-sec btn-sm" onClick={() => openEdit(p)}>
-                  <Edit3 size={13} /> Редактировать
-                </button>
-                <button className="btn btn-danger btn-sm" onClick={() => void handleDeletePost(p.id)}>
-                  <Trash2 size={13} />
-                </button>
+                <div className="row" style={{ flexWrap: "nowrap", gap: 5 }}>
+                  <button className="btn btn-sec btn-icon" title="Редактировать" onClick={() => openEdit(p)}>
+                    <Edit3 size={14} />
+                  </button>
+                  <button
+                    className="btn btn-danger btn-icon"
+                    title="Удалить"
+                    onClick={() => void handleDeletePost(p.id)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        ))
+          );
+        })
       )}
     </div>
   );
