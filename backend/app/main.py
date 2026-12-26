@@ -64,11 +64,16 @@ async def health():
 app.mount("/media", StaticFiles(directory=str(settings.media_path)), name="media")
 
 # Serve built Telegram Mini App frontend if present
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend_dist"
-if not FRONTEND_DIST.exists():
-    FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+_here = Path(__file__).resolve()
+_candidates = [
+    _here.parents[1] / "frontend_dist",  # Docker: /app/frontend_dist
+]
+if len(_here.parents) > 2:
+    _candidates.append(_here.parents[2] / "frontend" / "dist")  # Local: d:\tgposter\frontend\dist
 
-if FRONTEND_DIST.exists() and (FRONTEND_DIST / "index.html").exists():
+FRONTEND_DIST = next((p for p in _candidates if p.exists() and (p / "index.html").exists()), None)
+
+if FRONTEND_DIST is not None:
     assets_dir = FRONTEND_DIST / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")

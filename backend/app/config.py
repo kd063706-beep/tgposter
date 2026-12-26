@@ -3,7 +3,8 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-_ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
+_here_parents = Path(__file__).resolve().parents
+_ROOT_ENV = (_here_parents[2] if len(_here_parents) > 2 else _here_parents[-1]) / ".env"
 
 
 class Settings(BaseSettings):
