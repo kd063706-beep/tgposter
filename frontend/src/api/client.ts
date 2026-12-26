@@ -74,6 +74,11 @@ export const api = {
     }),
   resetChatStatus: (id: number) => request<Chat>(`/api/chats/${id}/reset-status`, { method: "POST" }),
   deleteChat: (id: number) => request<{ ok: boolean }>(`/api/chats/${id}`, { method: "DELETE" }),
+  bulkDeleteChats: (chat_ids: number[]) =>
+    request<{ ok: boolean; deleted: number }>("/api/chats/bulk-delete", {
+      method: "POST",
+      body: JSON.stringify({ chat_ids }),
+    }),
   listFolders: () => request<ChatFolder[]>("/api/folders"),
   createFolder: (name: string, chat_ids: number[]) =>
     request<ChatFolder>("/api/folders", { method: "POST", body: JSON.stringify({ name, chat_ids }) }),

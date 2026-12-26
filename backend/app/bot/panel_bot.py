@@ -26,6 +26,7 @@ from app.config import settings
 from app.database import async_session_factory
 from app.models import Campaign, ChatFolder, Post, PostMedia, SendLog
 from app.security import is_user_allowed
+from app.services.post_formatter import set_bot_username
 from app.services.scheduler import campaign_scheduler
 
 logger = logging.getLogger(__name__)
@@ -364,6 +365,8 @@ class PanelBotService:
 
         # Register bot commands menu & native WebApp menu button
         try:
+            me = await self.bot.get_me()
+            set_bot_username(me.username)
             await self.bot.set_my_commands(
                 [
                     BotCommand(command="start", description="Главное меню и Mini App"),

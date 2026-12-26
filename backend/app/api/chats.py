@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -100,6 +101,17 @@ async def reset_chat_status(chat_id: int, db: AsyncSession = Depends(get_db)):
     await db.commit()
     await db.refresh(chat)
     return _chat_to_out(chat)
+
+
+class BulkDeleteChatsRequest(BaseModel):
+    chat_ids: list[int] = Field(..., min_length=1)
+
+
+@router.post("/chats/bulk-delete")
+async def bulk_delete_chats(payload: BulkDeleteChatsRequest, db: AsyncSession = Depends(get_db)):
+    res = await db.execute(delete(Chat).where(Chat.id.in_(payload.chat_ids)))
+    await db.commit()
+    return {"ok": True, "deleted": res.rowcount or 0}
 
 
 @router.delete("/chats/{chat_id}")

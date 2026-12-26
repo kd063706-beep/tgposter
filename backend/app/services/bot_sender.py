@@ -11,6 +11,7 @@ from aiogram.types import (
 
 from app.models import Account, Chat, Post
 from app.security import decrypt_secret
+from app.services.post_formatter import append_promo_footer
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ class BotSenderService:
                 return
 
             parse_mode = "HTML" if post.parse_mode == "HTML" else None
+            final_text = append_promo_footer(post.text or "", post.parse_mode)
             media_items = [
                 m
                 for m in sorted(post.media, key=lambda x: x.position)
@@ -76,17 +78,17 @@ class BotSenderService:
             ]
 
             if not media_items:
-                if not post.text.strip():
+                if not final_text.strip():
                     raise ValueError("Пост пуст: нет ни текста, ни медиа.")
                 await bot.send_message(
                     chat_id=chat.tg_chat_id,
-                    text=post.text,
+                    text=final_text,
                     parse_mode=parse_mode,
                 )
             elif len(media_items) == 1:
                 m = media_items[0]
                 file = FSInputFile(m.file_path, filename=m.file_name)
-                caption = post.text or None
+                caption = final_text or None
                 if m.media_type == "photo":
                     await bot.send_photo(chat.tg_chat_id, photo=file, caption=caption, parse_mode=parse_mode)
                 elif m.media_type == "video":
@@ -99,7 +101,7 @@ class BotSenderService:
                 group = []
                 for idx, m in enumerate(media_items):
                     file = FSInputFile(m.file_path, filename=m.file_name)
-                    cap = (post.text or None) if idx == 0 else None
+                    cap = (final_text or None) if idx == 0 else None
                     pm = parse_mode if idx == 0 else None
                     if m.media_type == "photo":
                         group.append(InputMediaPhoto(media=file, caption=cap, parse_mode=pm))

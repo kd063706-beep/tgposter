@@ -21,6 +21,7 @@ from telethon.tl.types import (
 from app.config import settings
 from app.models import Account, Chat, Post
 from app.security import decrypt_secret, encrypt_secret
+from app.services.post_formatter import append_promo_footer
 
 logger = logging.getLogger(__name__)
 
@@ -347,6 +348,7 @@ class UserbotManager:
 
         # Copy mode: text, single media, or album
         parse_mode = "html" if post.parse_mode == "HTML" else None
+        final_text = append_promo_footer(post.text or "", post.parse_mode)
         media_paths = [
             str(Path(m.file_path))
             for m in sorted(post.media, key=lambda x: x.position)
@@ -354,14 +356,14 @@ class UserbotManager:
         ]
 
         if not media_paths:
-            if not post.text.strip():
+            if not final_text.strip():
                 raise ValueError("Пост пуст: нет ни текста, ни медиа.")
-            await client.send_message(entity, post.text, parse_mode=parse_mode)
+            await client.send_message(entity, final_text, parse_mode=parse_mode)
         elif len(media_paths) == 1:
             await client.send_file(
                 entity,
                 file=media_paths[0],
-                caption=post.text or None,
+                caption=final_text or None,
                 parse_mode=parse_mode,
             )
         else:
@@ -369,7 +371,7 @@ class UserbotManager:
             await client.send_file(
                 entity,
                 file=media_paths,
-                caption=post.text or None,
+                caption=final_text or None,
                 parse_mode=parse_mode,
             )
 
