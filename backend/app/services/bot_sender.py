@@ -11,6 +11,7 @@ from aiogram.types import (
 
 from app.models import Account, Chat, Post
 from app.security import decrypt_secret
+from app.services.media_storage import ensure_media_file
 from app.services.post_formatter import append_promo_footer
 
 logger = logging.getLogger(__name__)
@@ -71,11 +72,11 @@ class BotSenderService:
 
             parse_mode = "HTML" if post.parse_mode == "HTML" else None
             final_text = append_promo_footer(post.text or "", post.parse_mode)
-            media_items = [
-                m
-                for m in sorted(post.media, key=lambda x: x.position)
-                if Path(m.file_path).exists()
-            ]
+            media_items: list[tuple] = []
+            for m in sorted(post.media, key=lambda x: x.position):
+                restored = await ensure_media_file(m)
+                if restored and restored.exists():
+                    media_items.append((m, str(restored)))
 
             if not media_items:
                 if not final_text.strip():
@@ -86,8 +87,8 @@ class BotSenderService:
                     parse_mode=parse_mode,
                 )
             elif len(media_items) == 1:
-                m = media_items[0]
-                file = FSInputFile(m.file_path, filename=m.file_name)
+                m, path_str = media_items[0]
+                file = FSInputFile(path_str, filename=m.file_name)
                 caption = final_text or None
                 if m.media_type == "photo":
                     await bot.send_photo(chat.tg_chat_id, photo=file, caption=caption, parse_mode=parse_mode)
@@ -99,8 +100,8 @@ class BotSenderService:
                     await bot.send_document(chat.tg_chat_id, document=file, caption=caption, parse_mode=parse_mode)
             else:
                 group = []
-                for idx, m in enumerate(media_items):
-                    file = FSInputFile(m.file_path, filename=m.file_name)
+                for idx, (m, path_str) in enumerate(media_items):
+                    file = FSInputFile(path_str, filename=m.file_name)
                     cap = (final_text or None) if idx == 0 else None
                     pm = parse_mode if idx == 0 else None
                     if m.media_type == "photo":

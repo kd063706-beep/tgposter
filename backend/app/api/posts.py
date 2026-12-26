@@ -24,7 +24,7 @@ def _post_to_out(post: Post) -> PostOut:
             file_name=m.file_name,
             mime_type=m.mime_type,
             position=m.position,
-            url=f"/media/{Path(m.file_path).name}",
+            url=f"/media-file/{m.id}",
         )
         for m in sorted(post.media, key=lambda x: x.position)
     ]
@@ -160,6 +160,7 @@ async def upload_post_media(
                 file_path=str(dest),
                 file_name=orig_name,
                 mime_type=upload.content_type,
+                file_data=content if len(content) <= 20 * 1024 * 1024 else None,
                 position=next_pos,
             )
         )

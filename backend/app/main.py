@@ -2,7 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,7 +10,9 @@ from fastapi.staticfiles import StaticFiles
 from app.api import accounts, campaigns, chats, logs, posts
 from app.bot.panel_bot import panel_bot
 from app.config import settings
-from app.database import init_db
+from app.database import async_session_factory, init_db
+from app.models import PostMedia
+from app.services.media_storage import ensure_media_file
 from app.services.scheduler import campaign_scheduler
 from app.services.userbot_manager import userbot_manager
 
@@ -58,6 +60,18 @@ app.include_router(logs.router)
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.get("/media-file/{media_id}")
+async def serve_media_file(media_id: int):
+    async with async_session_factory() as session:
+        media = await session.get(PostMedia, media_id)
+    if not media:
+        raise HTTPException(status_code=404, detail="Медиа не найдено")
+    path = await ensure_media_file(media)
+    if not path or not path.exists():
+        raise HTTPException(status_code=404, detail="Файл медиа недоступен")
+    return FileResponse(path, media_type=media.mime_type or None, filename=media.file_name)
 
 
 # Serve uploaded/downloaded post media

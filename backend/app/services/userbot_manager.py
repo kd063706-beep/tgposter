@@ -21,6 +21,7 @@ from telethon.tl.types import (
 from app.config import settings
 from app.models import Account, Chat, Post
 from app.security import decrypt_secret, encrypt_secret
+from app.services.media_storage import ensure_media_file
 from app.services.post_formatter import append_promo_footer
 
 logger = logging.getLogger(__name__)
@@ -349,11 +350,11 @@ class UserbotManager:
         # Copy mode: text, single media, or album
         parse_mode = "html" if post.parse_mode == "HTML" else None
         final_text = append_promo_footer(post.text or "", post.parse_mode)
-        media_paths = [
-            str(Path(m.file_path))
-            for m in sorted(post.media, key=lambda x: x.position)
-            if Path(m.file_path).exists()
-        ]
+        media_paths: list[str] = []
+        for m in sorted(post.media, key=lambda x: x.position):
+            restored = await ensure_media_file(m)
+            if restored and restored.exists():
+                media_paths.append(str(restored))
 
         if not media_paths:
             if not final_text.strip():

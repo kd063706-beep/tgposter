@@ -6,6 +6,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Table,
     Text,
@@ -127,6 +128,7 @@ class PostMedia(Base):
     file_name: Mapped[str] = mapped_column(String(255), default="file")
     mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
     tg_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    file_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     post: Mapped["Post"] = relationship("Post", back_populates="media")

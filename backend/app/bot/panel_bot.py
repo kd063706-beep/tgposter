@@ -82,6 +82,10 @@ async def _download_message_media(bot: Bot, message: Message, post_id: int, posi
     dest = settings.media_path / saved_name
     await bot.download(file_id, destination=dest)
 
+    file_bytes: bytes | None = None
+    if dest.exists() and dest.stat().st_size <= 20 * 1024 * 1024:
+        file_bytes = dest.read_bytes()
+
     return PostMedia(
         post_id=post_id,
         media_type=media_type,
@@ -89,6 +93,7 @@ async def _download_message_media(bot: Bot, message: Message, post_id: int, posi
         file_name=file_name,
         mime_type=mime_type,
         tg_file_id=file_id,
+        file_data=file_bytes,
         position=position,
     )
 
