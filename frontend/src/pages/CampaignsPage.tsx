@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Play, Pause, Plus, Trash2, Edit3, Send } from "lucide-react";
+import { Play, Pause, Plus, Trash2, Edit3, Send, ShieldAlert } from "lucide-react";
 import { api } from "../api/client";
 import type { Campaign, Chat, ChatFolder, Post } from "../types";
 
@@ -16,12 +16,12 @@ export const CampaignsPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
 
   const [name, setName] = useState("");
-  const [intervalMinutes, setIntervalMinutes] = useState(60);
-  const [jitterMinutes, setJitterMinutes] = useState(10);
-  const [delayMin, setDelayMin] = useState(5);
-  const [delayMax, setDelayMax] = useState(15);
+  const [intervalMinutes, setIntervalMinutes] = useState(90);
+  const [jitterMinutes, setJitterMinutes] = useState(20);
+  const [delayMin, setDelayMin] = useState(30);
+  const [delayMax, setDelayMax] = useState(75);
   const [rotationMode, setRotationMode] = useState<"round_robin" | "random" | "all">("round_robin");
-  const [addPromoFooter, setAddPromoFooter] = useState(true);
+  const [addPromoFooter, setAddPromoFooter] = useState(false);
   const [selectedPosts, setSelectedPosts] = useState<number[]>([]);
   const [selectedFolders, setSelectedFolders] = useState<number[]>([]);
   const [selectedChats, setSelectedChats] = useState<number[]>([]);
@@ -60,12 +60,12 @@ export const CampaignsPage: React.FC = () => {
     setEditing(null);
     setCreating(true);
     setName("Новая рассылка");
-    setIntervalMinutes(60);
-    setJitterMinutes(10);
-    setDelayMin(5);
-    setDelayMax(15);
+    setIntervalMinutes(90);
+    setJitterMinutes(20);
+    setDelayMin(30);
+    setDelayMax(75);
     setRotationMode("round_robin");
-    setAddPromoFooter(true);
+    setAddPromoFooter(false);
     setSelectedPosts([]);
     setSelectedFolders([]);
     setSelectedChats([]);
@@ -239,6 +239,23 @@ export const CampaignsPage: React.FC = () => {
             <span style={{ fontSize: 13.5 }}>Добавлять рекламную подпись (@бота) в конец поста</span>
           </label>
 
+          {(rotationMode === "all" || intervalMinutes < 60 || delayMin < 20) && (
+            <div className="error-banner" style={{ marginBottom: 12 }}>
+              <b>⚠️ Риск спам-блока Telegram!</b>
+              <ul style={{ margin: "6px 0 0 16px", padding: 0, lineHeight: 1.45 }}>
+                {rotationMode === "all" && (
+                  <li>Режим «Все подряд» шлёт несколько постов подряд в один чат — лучше выберите «По очереди».</li>
+                )}
+                {intervalMinutes < 60 && (
+                  <li>Интервал меньше 60 мин слишком частый — рекомендуется 90–180 мин (±20 мин).</li>
+                )}
+                {delayMin < 20 && (
+                  <li>Пауза между чатами меньше 20 сек опасна — рекомендуется 30–90 сек.</li>
+                )}
+              </ul>
+            </div>
+          )}
+
           <label className="label">Посты ({selectedPosts.length})</label>
           <div className="chip-list">
             {posts.map((p) => (
@@ -309,10 +326,45 @@ export const CampaignsPage: React.FC = () => {
 
       {error && <div className="error-banner">{error}</div>}
       {notice && (
-        <div className="card" style={{ borderColor: "rgba(34,197,94,0.4)" }}>
+        <div className="notice-banner">
           {notice}
         </div>
       )}
+
+      <div
+        className="card"
+        style={{
+          borderColor: "rgba(245, 158, 11, 0.38)",
+          background: "linear-gradient(135deg, rgba(245,158,11,0.10), rgba(244,63,94,0.06))",
+        }}
+      >
+        <div className="row" style={{ marginBottom: 6, color: "#fcd34d", fontWeight: 700, fontSize: 13.5 }}>
+          <ShieldAlert size={16} /> Строгие правила защиты от спам-блока Telegram
+        </div>
+        <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.5, color: "var(--text)" }}>
+          <li>
+            <b>Только 1 пост за цикл:</b> выбирайте режим <b>«По очереди»</b> или <b>«Случайный»</b> — не ставьте «Все
+            подряд» в чужих чатах.
+          </li>
+          <li>
+            <b>Интервал:</b> строго <b>90–180 мин</b> со случайным разбросом <b>±15–30 мин</b>.
+          </li>
+          <li>
+            <b>Пауза между чатами:</b> не меньше <b>30–90 сек</b> (5–15 сек быстро триггерят антиспам).
+          </li>
+          <li>
+            <b>Ссылки и @username:</b> в строгих барахолках выключайте галочку рекламной подписи — модераторы часто
+            банят за упоминания.
+          </li>
+          <li>
+            <b>Аккаунт:</b> для массовых рассылок используйте отдельный рабочий аккаунт (желательно с Telegram Premium).
+          </li>
+          <li>
+            <b>Если прилетел блок (UserBannedInChannelError):</b> сразу ставьте кампанию на паузу и проверяйте сроки в{" "}
+            <b>@SpamBot</b>.
+          </li>
+        </ul>
+      </div>
 
       {loading ? (
         <div className="muted">Загрузка кампаний...</div>
