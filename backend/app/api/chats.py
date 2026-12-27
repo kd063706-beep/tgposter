@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -86,6 +86,17 @@ async def add_chat_manual(payload: ManualChatCreate, db: AsyncSession = Depends(
         )
     ).scalar_one()
     return _chat_to_out(refreshed)
+
+
+@router.post("/chats/reset-all-statuses")
+async def reset_all_chat_statuses(db: AsyncSession = Depends(get_db)):
+    res = await db.execute(
+        update(Chat)
+        .where(Chat.status != "active")
+        .values(status="active", cooldown_until=None, last_error=None)
+    )
+    await db.commit()
+    return {"ok": True, "reset": res.rowcount or 0}
 
 
 @router.post("/chats/{chat_id}/reset-status", response_model=ChatOut)

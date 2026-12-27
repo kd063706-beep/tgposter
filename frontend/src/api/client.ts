@@ -73,6 +73,7 @@ export const api = {
       body: JSON.stringify({ account_id, chat_ref }),
     }),
   resetChatStatus: (id: number) => request<Chat>(`/api/chats/${id}/reset-status`, { method: "POST" }),
+  resetAllChatStatuses: () => request<{ ok: boolean; reset: number }>("/api/chats/reset-all-statuses", { method: "POST" }),
   deleteChat: (id: number) => request<{ ok: boolean }>(`/api/chats/${id}`, { method: "DELETE" }),
   bulkDeleteChats: (chat_ids: number[]) =>
     request<{ ok: boolean; deleted: number }>("/api/chats/bulk-delete", {

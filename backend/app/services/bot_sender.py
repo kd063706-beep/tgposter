@@ -53,7 +53,7 @@ class BotSenderService:
         finally:
             await bot.session.close()
 
-    async def send_post(self, account: Account, chat: Chat, post: Post) -> None:
+    async def send_post(self, account: Account, chat: Chat, post: Post, include_promo: bool = True) -> None:
         token = decrypt_secret(account.encrypted_credentials)
         bot = self._build_bot(token)
         try:
@@ -71,7 +71,8 @@ class BotSenderService:
                 return
 
             parse_mode = "HTML" if post.parse_mode == "HTML" else None
-            final_text = append_promo_footer(post.text or "", post.parse_mode)
+            raw_text = post.text or ""
+            final_text = append_promo_footer(raw_text, post.parse_mode) if include_promo else raw_text
             media_items: list[tuple] = []
             for m in sorted(post.media, key=lambda x: x.position):
                 restored = await ensure_media_file(m)

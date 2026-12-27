@@ -24,6 +24,7 @@ def _campaign_to_out(c: Campaign) -> CampaignOut:
         delay_min_sec=c.delay_min_sec,
         delay_max_sec=c.delay_max_sec,
         rotation_mode=c.rotation_mode,
+        add_promo_footer=c.add_promo_footer,
         last_post_index=c.last_post_index,
         next_run_at=c.next_run_at,
         last_run_at=c.last_run_at,
@@ -75,6 +76,7 @@ async def create_campaign(payload: CampaignCreate, db: AsyncSession = Depends(ge
         delay_min_sec=payload.delay_min_sec,
         delay_max_sec=max(payload.delay_min_sec, payload.delay_max_sec),
         rotation_mode=payload.rotation_mode,
+        add_promo_footer=payload.add_promo_footer,
         next_run_at=datetime.now(timezone.utc) if payload.is_active else None,
         chats=chats,
         folders=folders,
@@ -112,6 +114,8 @@ async def update_campaign(campaign_id: int, payload: CampaignUpdate, db: AsyncSe
         campaign.delay_max_sec = max(campaign.delay_min_sec, payload.delay_max_sec)
     if payload.rotation_mode is not None:
         campaign.rotation_mode = payload.rotation_mode
+    if payload.add_promo_footer is not None:
+        campaign.add_promo_footer = payload.add_promo_footer
     if payload.is_active is not None:
         was_active = campaign.is_active
         campaign.is_active = payload.is_active

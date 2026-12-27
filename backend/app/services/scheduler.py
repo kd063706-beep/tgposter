@@ -66,11 +66,11 @@ def compute_next_run(
     return now + timedelta(minutes=delta_min)
 
 
-async def default_sender(account: Account, chat: Chat, post: Post) -> None:
+async def default_sender(account: Account, chat: Chat, post: Post, include_promo: bool = True) -> None:
     if account.account_type == "userbot":
-        await userbot_manager.send_post(account, chat, post)
+        await userbot_manager.send_post(account, chat, post, include_promo=include_promo)
     elif account.account_type == "bot":
-        await bot_sender.send_post(account, chat, post)
+        await bot_sender.send_post(account, chat, post, include_promo=include_promo)
     else:
         raise ValueError(f"Неизвестный тип аккаунта: {account.account_type}")
 
@@ -190,7 +190,10 @@ async def run_campaign_once(
 
         for post in selected_posts:
             try:
-                await sender_fn(account, chat, post)
+                if sender_fn is default_sender:
+                    await default_sender(account, chat, post, include_promo=campaign.add_promo_footer)
+                else:
+                    await sender_fn(account, chat, post)
                 chat.status = "active"
                 chat.cooldown_until = None
                 chat.last_error = None

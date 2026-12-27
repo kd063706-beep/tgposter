@@ -21,6 +21,7 @@ export const CampaignsPage: React.FC = () => {
   const [delayMin, setDelayMin] = useState(5);
   const [delayMax, setDelayMax] = useState(15);
   const [rotationMode, setRotationMode] = useState<"round_robin" | "random" | "all">("round_robin");
+  const [addPromoFooter, setAddPromoFooter] = useState(true);
   const [selectedPosts, setSelectedPosts] = useState<number[]>([]);
   const [selectedFolders, setSelectedFolders] = useState<number[]>([]);
   const [selectedChats, setSelectedChats] = useState<number[]>([]);
@@ -64,6 +65,7 @@ export const CampaignsPage: React.FC = () => {
     setDelayMin(5);
     setDelayMax(15);
     setRotationMode("round_robin");
+    setAddPromoFooter(true);
     setSelectedPosts([]);
     setSelectedFolders([]);
     setSelectedChats([]);
@@ -78,6 +80,7 @@ export const CampaignsPage: React.FC = () => {
     setDelayMin(c.delay_min_sec);
     setDelayMax(c.delay_max_sec);
     setRotationMode(c.rotation_mode);
+    setAddPromoFooter(c.add_promo_footer ?? true);
     setSelectedPosts(c.post_ids);
     setSelectedFolders(c.folder_ids);
     setSelectedChats(c.chat_ids);
@@ -94,6 +97,7 @@ export const CampaignsPage: React.FC = () => {
         delay_min_sec: Number(delayMin),
         delay_max_sec: Number(delayMax),
         rotation_mode: rotationMode,
+        add_promo_footer: addPromoFooter,
         post_ids: selectedPosts,
         folder_ids: selectedFolders,
         chat_ids: selectedChats,
@@ -224,6 +228,16 @@ export const CampaignsPage: React.FC = () => {
             <option value="random">Случайный пост за цикл</option>
             <option value="all">Все выбранные посты подряд</option>
           </select>
+
+          <label className="row" style={{ marginBottom: 12, cursor: "pointer", userSelect: "none" }}>
+            <input
+              type="checkbox"
+              checked={addPromoFooter}
+              onChange={(e) => setAddPromoFooter(e.target.checked)}
+              style={{ width: 16, height: 16 }}
+            />
+            <span style={{ fontSize: 13.5 }}>Добавлять рекламную подпись (@бота) в конец поста</span>
+          </label>
 
           <label className="label">Посты ({selectedPosts.length})</label>
           <div className="chip-list">

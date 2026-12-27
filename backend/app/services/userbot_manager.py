@@ -329,7 +329,7 @@ class UserbotManager:
             "chat_type": chat_type,
         }
 
-    async def send_post(self, account: Account, chat: Chat, post: Post) -> None:
+    async def send_post(self, account: Account, chat: Chat, post: Post, include_promo: bool = True) -> None:
         client = await self.get_client(account)
         target = chat.username if chat.username else chat.tg_chat_id
         try:
@@ -349,7 +349,8 @@ class UserbotManager:
 
         # Copy mode: text, single media, or album
         parse_mode = "html" if post.parse_mode == "HTML" else None
-        final_text = append_promo_footer(post.text or "", post.parse_mode)
+        raw_text = post.text or ""
+        final_text = append_promo_footer(raw_text, post.parse_mode) if include_promo else raw_text
         media_paths: list[str] = []
         for m in sorted(post.media, key=lambda x: x.position):
             restored = await ensure_media_file(m)

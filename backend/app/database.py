@@ -68,16 +68,23 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        # Safe lightweight migration: add file_data column to existing post_media table
+        # Safe lightweight migrations for existing tables
         dialect = conn.dialect.name
         try:
             if dialect == "postgresql":
                 await conn.execute(text("ALTER TABLE post_media ADD COLUMN IF NOT EXISTS file_data BYTEA"))
+                await conn.execute(
+                    text("ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS add_promo_footer BOOLEAN NOT NULL DEFAULT TRUE")
+                )
             else:
                 cols = (await conn.execute(text("PRAGMA table_info(post_media)"))).fetchall()
-                col_names = {row[1] for row in cols}
-                if "file_data" not in col_names:
+                if "file_data" not in {row[1] for row in cols}:
                     await conn.execute(text("ALTER TABLE post_media ADD COLUMN file_data BLOB"))
+                camp_cols = (await conn.execute(text("PRAGMA table_info(campaigns)"))).fetchall()
+                if "add_promo_footer" not in {row[1] for row in camp_cols}:
+                    await conn.execute(
+                        text("ALTER TABLE campaigns ADD COLUMN add_promo_footer BOOLEAN NOT NULL DEFAULT 1")
+                    )
         except Exception:
             pass
 

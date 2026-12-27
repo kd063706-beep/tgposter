@@ -63,6 +63,7 @@ export interface Campaign {
   delay_min_sec: number;
   delay_max_sec: number;
   rotation_mode: "round_robin" | "random" | "all";
+  add_promo_footer: boolean;
   last_post_index: number;
   next_run_at?: string | null;
   last_run_at?: string | null;

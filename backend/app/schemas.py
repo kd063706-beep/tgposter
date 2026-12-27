@@ -147,6 +147,7 @@ class CampaignCreate(BaseModel):
     delay_min_sec: int = Field(default=5, ge=0, le=300)
     delay_max_sec: int = Field(default=15, ge=0, le=600)
     rotation_mode: Literal["round_robin", "random", "all"] = "round_robin"
+    add_promo_footer: bool = True
     post_ids: list[int] = Field(default_factory=list)
     chat_ids: list[int] = Field(default_factory=list)
     folder_ids: list[int] = Field(default_factory=list)
@@ -160,6 +161,7 @@ class CampaignUpdate(BaseModel):
     delay_min_sec: int | None = Field(default=None, ge=0, le=300)
     delay_max_sec: int | None = Field(default=None, ge=0, le=600)
     rotation_mode: Literal["round_robin", "random", "all"] | None = None
+    add_promo_footer: bool | None = None
     post_ids: list[int] | None = None
     chat_ids: list[int] | None = None
     folder_ids: list[int] | None = None
@@ -174,6 +176,7 @@ class CampaignOut(BaseModel):
     delay_min_sec: int
     delay_max_sec: int
     rotation_mode: str
+    add_promo_footer: bool = True
     last_post_index: int
     next_run_at: UtcDateTime | None = None
     last_run_at: UtcDateTime | None = None

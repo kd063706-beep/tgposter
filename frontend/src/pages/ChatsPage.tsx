@@ -164,6 +164,17 @@ export const ChatsPage: React.FC = () => {
     }
   };
 
+  const handleResetAllStatuses = async () => {
+    try {
+      setError(null);
+      const res = await api.resetAllChatStatuses();
+      setNotice(`Сброшен статус у чатов: ${res.reset}`);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const toggleSelectChat = (id: number) => {
     setSelectedChatIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
@@ -219,6 +230,7 @@ export const ChatsPage: React.FC = () => {
 
   const chatMap = new Map(chats.map((c) => [c.id, c]));
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  const problemCount = chats.filter((c) => c.status !== "active").length;
   const filteredChats = chats.filter(
     (c) =>
       !search.trim() ||
@@ -242,6 +254,19 @@ export const ChatsPage: React.FC = () => {
 
       {error && <div className="error-banner">{error}</div>}
       {notice && <div className="notice-banner">{notice}</div>}
+
+      {problemCount > 0 && (
+        <div className="card" style={{ padding: 10, borderColor: "rgba(245,158,11,0.35)" }}>
+          <div className="row-between">
+            <span className="muted" style={{ color: "#fcd34d" }}>
+              ⚠️ Чатов с ошибкой / паузой: <b>{problemCount}</b>
+            </span>
+            <button className="btn btn-sec btn-sm" onClick={() => void handleResetAllStatuses()}>
+              <RotateCcw size={13} /> Сбросить все
+            </button>
+          </div>
+        </div>
+      )}
 
       {showAddForm && (
         <div className="card">

@@ -156,6 +156,7 @@ class Campaign(Base):
     delay_min_sec: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     delay_max_sec: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     rotation_mode: Mapped[str] = mapped_column(String(32), default="round_robin")  # round_robin | random | all
+    add_promo_footer: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_post_index: Mapped[int] = mapped_column(Integer, default=-1, nullable=False)
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
