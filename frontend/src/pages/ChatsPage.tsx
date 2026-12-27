@@ -400,7 +400,7 @@ export const ChatsPage: React.FC = () => {
                   <div className="folder-header" onClick={() => toggleExpand(f.id)}>
                     <div className="row" style={{ gap: 8 }}>
                       {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                      <Folder size={16} color="#60a5fa" />
+                      <Folder size={16} color="#d4d8e0" />
                       <b style={{ fontSize: 14 }}>{f.name}</b>
                       <span className="badge badge-info">{folderChats.length}</span>
                     </div>
@@ -573,9 +573,9 @@ export const ChatsPage: React.FC = () => {
                     <div className="row-nowrap" style={{ minWidth: 0, flex: 1 }}>
                       {selectMode ? (
                         isChecked ? (
-                          <CheckSquare size={18} color="#3b82f6" />
+                          <CheckSquare size={18} color="#f3f4f6" />
                         ) : (
-                          <Square size={18} color="#8b9bb4" />
+                          <Square size={18} color="#6b7280" />
                         )
                       ) : (
                         <span className={`status-dot ${ch.status}`} />

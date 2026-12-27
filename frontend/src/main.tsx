@@ -3,11 +3,23 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
-// Notify Telegram WebApp that the Mini App is ready and expand to full height
-const tg = (window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void } } }).Telegram?.WebApp;
+interface TgWebApp {
+  ready: () => void;
+  expand: () => void;
+  setHeaderColor?: (color: string) => void;
+  setBackgroundColor?: (color: string) => void;
+}
+
+const tg = (window as unknown as { Telegram?: { WebApp?: TgWebApp } }).Telegram?.WebApp;
 if (tg) {
   tg.ready();
   tg.expand();
+  try {
+    tg.setHeaderColor?.("#050507");
+    tg.setBackgroundColor?.("#050507");
+  } catch {
+    // ignore on older Telegram clients
+  }
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
