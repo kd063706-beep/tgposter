@@ -37,6 +37,35 @@ body {
   padding: 16px 14px 104px;
 }
 
+@keyframes pageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes expandReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-transition {
+  animation: pageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -376,6 +405,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  animation: expandReveal 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .chat-mini-row {
@@ -492,7 +522,11 @@ body {
   cursor: pointer;
   padding: 7px 4px;
   border-radius: 18px;
-  transition: all 0.16s ease;
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.18s ease, transform 0.14s ease, box-shadow 0.22s ease;
+}
+
+.nav-item:active {
+  transform: scale(0.93);
 }
 
 .nav-item.active {

@@ -13,9 +13,11 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    KeyboardButton,
     MenuButtonWebApp,
     Message,
     MessageOriginChannel,
+    ReplyKeyboardMarkup,
     WebAppInfo,
 )
 from sqlalchemy import func, select
@@ -40,6 +42,33 @@ def _make_open_app_keyboard(label: str = "🚀 Открыть Mini App") -> Inli
             [InlineKeyboardButton(text=label, web_app=WebAppInfo(url=settings.webapp_url))]
         ]
     )
+
+
+def _make_main_reply_keyboard() -> ReplyKeyboardMarkup:
+    rows: list[list[KeyboardButton]] = []
+    if settings.webapp_url and settings.webapp_url.startswith("https://"):
+        rows.append([KeyboardButton(text="🚀 Открыть панель", web_app=WebAppInfo(url=settings.webapp_url))])
+    rows.extend(
+        [
+            [KeyboardButton(text="📝 Посты"), KeyboardButton(text="📣 Кампании")],
+            [KeyboardButton(text="📁 Папки"), KeyboardButton(text="📊 Статистика")],
+            [KeyboardButton(text="❓ Команды")],
+        ]
+    )
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True)
+
+
+COMMANDS_HELP_TEXT = (
+    "🤖 <b>Команды управления TG Poster:</b>\n\n"
+    "• /start — главное меню и кнопки внизу чата\n"
+    "• /app — открыть панель Mini App\n"
+    "• /posts — компактный список постов и быстрое удаление\n"
+    "• /folders — папки и все чаты внутри со статусами\n"
+    "• /campaigns — запуск, пауза и мгновенная отправка кампаний\n"
+    "• /stats — статистика отправок и пропусков\n"
+    "• /help — показать эту памятку команд\n\n"
+    "💡 <i>Чтобы добавить новый пост, просто перешлите любое сообщение, фото, видео или альбом прямо в этот чат.</i>"
+)
 
 
 async def _download_message_media(bot: Bot, message: Message, post_id: int, position: int) -> PostMedia | None:
@@ -215,19 +244,19 @@ class PanelBotService:
 
             text = (
                 "👋 <b>TG Poster — автопостинг в Telegram</b>\n\n"
-                "• <b>Перешлите готовый пост</b> (текст, фото, видео, альбом) прямо сюда — он сохранится в базу.\n"
-                "• В <b>Mini App</b> можно импортировать готовые папки из Telegram, редактировать посты и запускать рассылки.\n\n"
-                "<b>Быстрые команды:</b>\n"
-                "/app — открыть Mini App\n"
-                "/posts — компактный список постов и удаление\n"
-                "/folders — папки и чаты внутри них\n"
-                "/campaigns — управление кампаниями\n"
-                "/stats — статистика отправок"
+                + COMMANDS_HELP_TEXT
             )
-            kb = _make_open_app_keyboard()
-            if not kb:
-                text += f"\n\n<i>Для кнопки Mini App задайте HTTPS-адрес в WEBAPP_URL (сейчас: {settings.webapp_url})</i>"
-            await message.answer(text, reply_markup=kb)
+            await message.answer(text, reply_markup=_make_main_reply_keyboard())
+            kb = _make_open_app_keyboard("🚀 Открыть Mini App")
+            if kb:
+                await message.answer("Или откройте панель прямо по кнопке ниже:", reply_markup=kb)
+
+        @router.message(Command("help"))
+        @router.message(F.text == "❓ Команды")
+        async def cmd_help(message: Message) -> None:
+            if not message.from_user or not is_user_allowed(message.from_user.id):
+                return
+            await message.answer(COMMANDS_HELP_TEXT, reply_markup=_make_main_reply_keyboard())
 
         @router.message(Command("app"))
         async def cmd_app(message: Message) -> None:
@@ -237,6 +266,7 @@ class PanelBotService:
             await message.answer("Нажмите кнопку ниже, чтобы открыть панель управления:", reply_markup=kb)
 
         @router.message(Command("posts"))
+        @router.message(F.text == "📝 Посты")
         async def cmd_posts(message: Message) -> None:
             if not message.from_user or not is_user_allowed(message.from_user.id):
                 return
@@ -244,6 +274,7 @@ class PanelBotService:
             await message.answer(text, reply_markup=kb)
 
         @router.message(Command("folders"))
+        @router.message(F.text == "📁 Папки")
         async def cmd_folders(message: Message) -> None:
             if not message.from_user or not is_user_allowed(message.from_user.id):
                 return
@@ -275,6 +306,7 @@ class PanelBotService:
             await message.answer("\n".join(lines).strip(), reply_markup=_make_open_app_keyboard("📁 Управлять в Mini App"))
 
         @router.message(Command("campaigns"))
+        @router.message(F.text == "📣 Кампании")
         async def cmd_campaigns(message: Message) -> None:
             if not message.from_user or not is_user_allowed(message.from_user.id):
                 return
@@ -282,6 +314,7 @@ class PanelBotService:
             await message.answer(text, reply_markup=kb)
 
         @router.message(Command("stats"))
+        @router.message(F.text == "📊 Статистика")
         async def cmd_stats(message: Message) -> None:
             if not message.from_user or not is_user_allowed(message.from_user.id):
                 return
@@ -374,12 +407,13 @@ class PanelBotService:
             set_bot_username(me.username)
             await self.bot.set_my_commands(
                 [
-                    BotCommand(command="start", description="Главное меню и Mini App"),
+                    BotCommand(command="start", description="Главное меню и кнопки"),
                     BotCommand(command="app", description="Открыть панель Mini App"),
                     BotCommand(command="posts", description="Список постов и удаление"),
                     BotCommand(command="folders", description="Папки и группы чатов"),
                     BotCommand(command="campaigns", description="Кампании автопостинга"),
                     BotCommand(command="stats", description="Статистика отправок"),
+                    BotCommand(command="help", description="Все команды бота"),
                 ]
             )
             if settings.webapp_url and settings.webapp_url.startswith("https://"):
