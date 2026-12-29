@@ -10,22 +10,50 @@ type Tab = "posts" | "campaigns" | "chats" | "accounts" | "logs";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("posts");
+  const [visited, setVisited] = useState<Record<Tab, boolean>>({
+    posts: true,
+    campaigns: false,
+    chats: false,
+    accounts: false,
+    logs: false,
+  });
 
   const switchTab = (next: Tab) => {
     if (next === tab) return;
     setTab(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!visited[next]) {
+      setVisited((prev) => ({ ...prev, [next]: true }));
+    }
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
 
   return (
     <div className="app-shell">
-      <div key={tab} className="page-transition">
-        {tab === "posts" && <PostsPage />}
-        {tab === "campaigns" && <CampaignsPage />}
-        {tab === "chats" && <ChatsPage />}
-        {tab === "accounts" && <AccountsPage />}
-        {tab === "logs" && <LogsPage />}
-      </div>
+      {visited.posts && (
+        <div className={tab === "posts" ? "page-transition" : "tab-panel-hidden"}>
+          <PostsPage />
+        </div>
+      )}
+      {visited.campaigns && (
+        <div className={tab === "campaigns" ? "page-transition" : "tab-panel-hidden"}>
+          <CampaignsPage />
+        </div>
+      )}
+      {visited.chats && (
+        <div className={tab === "chats" ? "page-transition" : "tab-panel-hidden"}>
+          <ChatsPage />
+        </div>
+      )}
+      {visited.accounts && (
+        <div className={tab === "accounts" ? "page-transition" : "tab-panel-hidden"}>
+          <AccountsPage />
+        </div>
+      )}
+      {visited.logs && (
+        <div className={tab === "logs" ? "page-transition" : "tab-panel-hidden"}>
+          <LogsPage />
+        </div>
+      )}
 
       <nav className="bottom-nav">
         <button className={`nav-item ${tab === "posts" ? "active" : ""}`} onClick={() => switchTab("posts")}>
